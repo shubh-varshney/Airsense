@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AirSense Delhi</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#12161c);--card:light-dark(#fff,#1b212a);--tx:light-dark(#1b2430,#e8ecf1);--mut:light-dark(#5d6876,#98a4b3);--line:light-dark(#dde2e8,#303946);--acc:light-dark(#1769c2,#5aa9f5)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:24px 16px}h1{margin:0}p{color:var(--mut)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:16px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card b{display:block;font-size:28px}.card span{color:var(--mut);font-size:14px}
+svg{width:100%;height:auto;display:block}svg text{fill:var(--mut);font-size:12px}
+#note{border-left:3px solid #d98a00;padding-left:10px}#note:empty{display:none}#tip{min-height:1.4em;margin:0 0 8px}
+</style></head><body><main>
+<h1>AirSense</h1><p>48-hour PM2.5 forecast for Delhi</p><p id="note"></p>
+<div class="row" id="cards">Loading…</div>
+<div class="card"><p id="tip">Hover over the chart for values</p><svg id="c" viewBox="0 0 860 320" role="img" aria-label="PM2.5 history and forecast"></svg>
+<span>Solid: measured. Dashed: forecast. Units: µg/m³, times in IST.</span></div>
+<p id="acc"></p></main>
+<script>
+const $=i=>document.getElementById(i),fmt=t=>new Date(t).toLocaleString('en-IN',{weekday:'short',day:'numeric',month:'short',hour:'numeric'});
+const get=u=>fetch(u).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
+get('/api/forecast').then(d=>{
+ $('note').textContent=d.note;
+ const H=d.history,F=d.forecast,now=H.at(-1),mx=F.reduce((a,b)=>b.pm25>a.pm25?b:a),mn=F.reduce((a,b)=>b.pm25<a.pm25?b:a);
+ $('cards').innerHTML=[['Latest reading',now],['Forecast peak',mx],['Cleanest hour',mn]].map(([n,p])=>`<div class="card"><span>${n}</span><b>${p.pm25}</b>${p.category}<br><span>${fmt(p.time)}</span></div>`).join('');
+ const A=[...H,...F],T=p=>+new Date(p.time),t0=T(A[0]),t1=T(A.at(-1)),top=Math.max(...A.map(p=>p.pm25))*1.1;
+ const x=p=>45+(T(p)-t0)/(t1-t0)*800,y=v=>285-v/top*265,path=a=>a.map((p,i)=>(i?'L':'M')+x(p).toFixed(1)+' '+y(p.pm25).toFixed(1)).join('');
+ let g='';for(let i=0;i<5;i++){const v=top*i/4;g+=`<line x1="45" x2="845" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="38" y="${y(v)+4}" text-anchor="end">${Math.round(v)}</text>`}
+ A.forEach(p=>{if(new Date(p.time).getHours()==0)g+=`<text x="${x(p)}" y="308" text-anchor="middle">${new Date(p.time).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</text>`});
+ const s='fill="none" stroke="var(--acc)" stroke-width="2"';
+ $('c').innerHTML=g+`<path d="${path(H)}" ${s}/><path d="${path([now,...F])}" ${s} stroke-dasharray="6 4"/><line id="cur" y1="20" y2="285" stroke="var(--mut)" visibility="hidden"/>`;
+ $('c').onpointermove=e=>{const r=$('c').getBoundingClientRect(),q=(e.clientX-r.left)/r.width*860,p=A.reduce((a,b)=>Math.abs(x(b)-q)<Math.abs(x(a)-q)?b:a),l=$('cur');
+  l.setAttribute('x1',x(p));l.setAttribute('x2',x(p));l.setAttribute('visibility','visible');$('tip').textContent=`${fmt(p.time)}: ${p.pm25} µg/m³ (${p.category})`};
+}).catch(e=>{$('cards').textContent='Could not load the forecast: '+e.message});
+get('/api/metrics').then(m=>{$('acc').textContent=`Average error on unseen 2022 data: ±${m.model.MAE} µg/m³ (repeating yesterday's values: ±${m.same_hour_yesterday.MAE}).`}).catch(()=>{});
+</script></body></html>
